@@ -1,0 +1,65 @@
+// RSI 43 상향 돌파 시 매매
+// 상승파동 최대화 확보 전략
+// 청산 : RSI >= 70 OR 최대 보유일수
+// 백테스팅 기간 : 2025/03/01 ~ 2026/01/30
+// 분석기간 : 2025/04/08 ~ 2026/01/20
+// 120분봉 2400바
+// 단일 스탑로스: 진입시 ATR 기반 손절(AtStop) 추가하여 과도한 손절/익절 훼손 최소화
+
+Input : RSIPeriod(14), EntryLevel(43), ExitRSI(70), MaxHoldDays(170);
+Input : ATRPeriod(14), ATRStopMult(3.0); // ATRStopMult: ATR 곱하여 손절 거리 설정 (큰 값 권장)
+
+Var : rsiVal(0), inDateRange(false), entryBarIndex(0), holdBars(0), entryPrice(0);
+Var : StartDate(20250408), EndDate(20260120);
+Var : atrVal(0), stopLevel(0);
+
+// 지표 계산
+rsiVal = RSI(RSIPeriod);
+atrVal = ATR(ATRPeriod);
+
+// 백테스트 기간 체크
+if sDate >= StartDate and sDate <= EndDate Then
+    inDateRange = true;
+Else
+    inDateRange = false;
+
+// 진입: RSI 상향돌파시 다음 봉에서 시장가 진입
+If inDateRange == true And CrossUp(rsiVal, EntryLevel) Then
+{
+    If MarketPosition == 0 Then
+        Buy("RSI43_B", onclose, Def);
+}
+
+// 포지션 관리
+If MarketPosition == 1 Then
+{
+    // 최초 진입시 진입가격 저장 및 단일 ATR 기반 손절 예약
+    If entryBarIndex == 0 Then
+    {
+        entryBarIndex = CurrentBar;
+        entryPrice = EntryPrice;
+        // 스탑레벨 계산: EntryPrice - ATRStopMult * ATR
+        stopLevel = EntryPrice - ATRStopMult * atrVal;
+        // 예약 손절(AtStop) - 한 번만 예약
+        If Low > stopLevel And NextBarBdate == Bdate Then
+            ExitLong("ATR_Stop", atstop, stopLevel);
+    }
+
+    holdBars = CurrentBar - entryBarIndex;
+
+    // 청산 조건 1: RSI가 ExitRSI 이상이면 청산
+    If rsiVal >= ExitRSI Then
+        ExitLong("RSI70_X", onclose, Def);
+
+    // 청산 조건 2: 보유 기간이 MaxHoldDays를 초과하면 강제 청산
+    If holdBars >= MaxHoldDays Then
+        ExitLong("RSI43_MaxDay", onclose, Def);
+}
+
+// 포지션이 없을 때 entryBarIndex 초기화
+If MarketPosition == 0 Then
+begin
+    entryBarIndex = 0;
+    entryPrice = 0;
+    stopLevel = 0;
+end;
